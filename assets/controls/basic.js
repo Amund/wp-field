@@ -13,7 +13,8 @@ addControl('url', ({ common, value, onChange }) => el(c.TextControl, { ...common
 
 addControl('telephone', ({ common, value, onChange }) => el(c.TextControl, { ...common, type: 'tel', value: value || '', onChange }))
 
-addControl('textarea', ({ common, value, onChange }) => el(c.TextareaControl, { ...common, value: value || '', onChange }))
+// TextareaControl has no 40px size: the prop would reach the <textarea> element
+addControl('textarea', ({ common: { __next40pxDefaultSize, ...common }, value, onChange }) => el(c.TextareaControl, { ...common, value: value || '', onChange }))
 
 const NumberField = ({ def, common, value, onChange }) =>
 	el(c.TextControl, {
