@@ -306,25 +306,14 @@ function useMetaCss(fields, meta) {
 	}, [css])
 }
 
-function MetaPanels() {
+// meta fields are core entity fields (assets/meta.js): here only their "css" rules, applied to the editor canvas
+function MetaCss() {
 	const postType = useSelect((select) => select('core/editor').getCurrentPostType(), [])
-	const [meta, setMeta] = wp.coreData.useEntityProp('postType', postType, 'meta')
-	const fields = metaFields[postType]
-	useMetaCss(fields, meta)
-	if (!fields || !meta) return null
-	return el(
-		Fragment,
-		null,
-		groupFields(fields, 'Options').map(([title, group]) =>
-			el(
-				wp.editor.PluginDocumentSettingPanel,
-				{ key: title, name: 'wp-field-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), title },
-				el(Fields, { fields: group, defs: fields, values: meta, onChange: (patch) => setMeta({ ...meta, ...patch }) })
-			)
-		)
-	)
+	const [meta] = wp.coreData.useEntityProp('postType', postType, 'meta')
+	useMetaCss(metaFields[postType], meta)
+	return null
 }
-if (Object.keys(metaFields).length) wp.plugins.registerPlugin('wp-field-meta', { render: MetaPanels })
+if (Object.values(metaFields).some((fields) => Object.values(fields).some((def) => def.css))) wp.plugins.registerPlugin('wp-field-meta-css', { render: MetaCss })
 
 addFilter('blocks.registerBlockType', 'wp-field/blocks', (settings, name) => {
 	if (!autoRegistered().includes(name) || !handles(settings)) return settings

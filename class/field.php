@@ -29,7 +29,9 @@
  *               false (default) = the editor only shows child blocks, in <div class="{className}"><div class="{wrapper}">
  *
  * POST META
- * field::meta('page', 'key', [...]) on init: same vocabulary, panel in the editor document sidebar.
+ * field::meta('page', 'key', [...]) on init: same vocabulary. Declared as core entity fields (Entity Fields API, WordPress 7.2):
+ * the editor document sidebar (built with DataForm) shows them, one card per group, with the wp-field controls as "Edit"
+ * (module assets/meta.js: getValue / setValue on post meta, isVisible from vpShowIf, render for summaries).
  *
  * TERM AND USER META
  * field::term_meta('category', 'key', [...]) / field::user_meta('key', [...]) on init: same vocabulary, fields on the classic
@@ -124,6 +126,10 @@ final class field
         add_action('wp_head', [self::class, 'meta_css']);
         // module data: <script type="application/json" id="wp-script-module-data-wp-field">
         add_filter('script_module_data_wp-field', fn(array $data) => ['meta' => self::$meta] + $data);
+        // post meta: core Entity Fields API (WordPress 7.2), edited in the editor document sidebar
+        add_action('init', [self::class, 'register_meta_module'], 20);
+        add_action('wp_entity_fields_api_init', [self::class, 'entity_fields']);
+        add_filter('script_module_data_wp-field/meta', fn(array $data) => ['meta' => self::$meta] + $data);
         // options pages
         add_action('admin_menu', [self::class, 'admin_menu']);
         add_action('rest_api_init', [self::class, 'rest_routes']);
@@ -313,8 +319,92 @@ final class field
             // the editor reads and saves meta through the REST API, which only exposes them with this support
             add_post_type_support($post_type, 'custom-fields');
             register_post_meta($post_type, $key, self::meta_args($field, fn($allowed, $meta_key, $post_id) => current_user_can('edit_post', $post_id)));
+            if (!isset(self::$meta[$post_type])) {
+                // fields shown in the document sidebar form: core only shows the fields its view config lists
+                add_filter('get_entity_view_config_posttype_' . strtolower($post_type), fn($data) => self::view_config($data, $post_type));
+            }
             self::$meta[$post_type][$key] = $field;
         }
+    }
+
+    /** DataForm field types (Entity Fields API): the type sets the default render, sorting and filters, never the control (Edit) */
+    const ENTITY_TYPES = ['array', 'boolean', 'color', 'date', 'datetime', 'email', 'integer', 'media', 'number', 'password', 'telephone', 'text', 'time', 'url'];
+
+    /**
+     * Entity field (serializable part) of a normalized meta field. The JavaScript parts (getValue, setValue, Edit,
+     * isVisible, render) come from the "wp-field/meta" module, which reads the full definitions from its module data.
+     *
+     * @param array<string, mixed> $field
+     * @return array<string, mixed>
+     */
+    static function entity_field(string $key, array $field): array
+    {
+        $control = self::control($field);
+        $type = match (true) {
+            in_array($control, ['email', 'url', 'telephone', 'color', 'date', 'datetime', 'time'], true) => $control,
+            in_array($field['type'], ['integer', 'number', 'boolean', 'array'], true) => $field['type'],
+            default => 'text',
+        };
+        $entity = ['id' => $key, 'type' => $type, 'label' => (string) ($field['label'] ?? $key)];
+        if (!empty($field['description'])) $entity['description'] = (string) $field['description'];
+        if (!empty($field['elements'])) $entity['elements'] = array_map(fn($e) => ['value' => $e['value'], 'label' => (string) ($e['label'] ?? $e['value'])], $field['elements']);
+        if (!empty($field['isValid']['required'])) $entity['isValid'] = ['required' => true];
+        // not a filter nor a sort key of the lists (Quick Edit, DataViews): values are often objects or HTML
+        $entity['filterBy'] = false;
+        $entity['enableSorting'] = false;
+        return $entity;
+    }
+
+    /** Registers the meta fields as entity fields (action wp_entity_fields_api_init) */
+    static function entity_fields(): void
+    {
+        foreach (self::$meta as $post_type => $fields) {
+            $entities = [];
+            foreach ($fields as $key => $field) $entities[] = self::entity_field($key, $field);
+            wp_register_entity_fields('wp-field', 'postType', $post_type, $entities, 'wp-field/meta');
+        }
+    }
+
+    /**
+     * Document sidebar form of a post type: one card per group (vpGroup / panel, default "Options"), after core fields.
+     *
+     * @param WP_View_Config_Data $data
+     * @return WP_View_Config_Data
+     */
+    static function view_config($data, string $post_type)
+    {
+        $groups = [];
+        foreach (self::$meta[$post_type] ?? [] as $key => $field) {
+            $groups[(string) ($field['vpGroup'] ?? $field['panel'] ?? 'Options')][] = $key;
+        }
+        $cards = [];
+        foreach ($groups as $title => $keys) {
+            $cards[] = [
+                'id' => 'wp-field-' . sanitize_title($title),
+                'label' => $title,
+                'layout' => ['type' => 'card', 'isOpened' => true],
+                'children' => $keys,
+            ];
+        }
+        return $data->merge(['form' => ['fields' => $cards]], 1);
+    }
+
+    /** Module of the JavaScript parts of the meta fields (imported by core, dynamically, in the editor) */
+    static function register_meta_module(): void
+    {
+        if (!self::$meta || !is_admin()) return;
+        self::register_common();
+        $dir = dirname(__DIR__) . '/assets';
+        $url = plugins_url('assets', dirname(__DIR__) . '/wp-field.php');
+        wp_register_script_module('wp-field/meta', "$url/meta.js", ['wp-field/common'], (string) filemtime("$dir/meta.js"));
+    }
+
+    /** Shared helpers, imported as "wp-field/common" (versioned through the import map) */
+    private static function register_common(): void
+    {
+        $dir = dirname(__DIR__) . '/assets';
+        $url = plugins_url('assets', dirname(__DIR__) . '/wp-field.php');
+        wp_register_script_module('wp-field/common', "$url/common.js", [], (string) filemtime("$dir/common.js"));
     }
 
     /**
@@ -781,7 +871,7 @@ final class field
         if ($css !== '') echo "<style id=\"wp-field-css\">\n$css</style>\n";
     }
 
-    /** Block editor: blocks, inspector, meta panels */
+    /** Block editor: blocks, inspector, meta fields controls */
     static function enqueue(): void
     {
         self::enqueue_fields(['wp-blocks', 'wp-plugins', 'wp-editor']);
@@ -814,8 +904,7 @@ final class field
         foreach (['wp-block-editor', 'wp-components', 'wp-element', 'wp-hooks', 'wp-data', 'wp-core-data', 'wp-api-fetch', 'wp-url', 'wp-compose', ...$handles] as $handle) {
             wp_enqueue_script($handle);
         }
-        // shared helpers and fields rendering, imported as "wp-field/common" (versioned through the import map)
-        wp_register_script_module('wp-field/common', "$url/common.js", [], (string) filemtime("$dir/common.js"));
+        self::register_common();
         // one module per control file, each registering itself through the "field.controls" filter
         foreach (glob("$dir/controls/*.js") ?: [] as $file) {
             $name = basename($file, '.js');

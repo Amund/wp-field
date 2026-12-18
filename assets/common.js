@@ -36,11 +36,12 @@ export const cast = (def, value) => (def.type === 'integer' || def.type === 'num
 // Fields
 // Each control (assets/controls/*.js, theme or plugin) registers itself through the filter "field.controls".
 
-export function Field({ name, def, value, onChange, after }) {
+// hideLabelFromVision: the label is shown elsewhere (e.g. a DataForm panel row), kept for screen readers
+export function Field({ name, def, value, onChange, after, hideLabelFromVision = false }) {
 	const required = !!(def.isValid && def.isValid.required)
 	const label = (def.label || name) + (required ? ' *' : '')
 	const help = def.description
-	const common = { label, help, __nextHasNoMarginBottom: true, __next40pxDefaultSize: true }
+	const common = { label, help, hideLabelFromVision, __nextHasNoMarginBottom: true, __next40pxDefaultSize: true }
 	const controls = wp.hooks.applyFilters('field.controls', {})
 	const Control = controls[controlOf(def)] || controls.text
 	// a single element: one item of the fields list (spacing and separators)

@@ -4,7 +4,7 @@
  * Plugin Name: Field
  * Plugin URI:        https://github.com/Amund/wp-field
  * Description:       Fields for native PHP blocks and post meta, declared in code and edited in the block editor. Temporary layer over WordPress core.
- * Requires at least: 7.0
+ * Requires at least: 7.2
  * Requires PHP:      8.1
  * Author:            Dimitri Avenel
  * License:           MIT

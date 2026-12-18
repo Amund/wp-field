@@ -2,7 +2,7 @@
 
 # wp-field
 
-**wp-field** adds fields to native PHP blocks (`supports.autoRegister`, WordPress 7.0+) and to post types (post meta). Fields are declared in code (`block.json`, PHP) and edited in the block editor. There is no build step and no field definitions in the database.
+**wp-field** adds fields to native PHP blocks (`supports.autoRegister`) and to post types (post meta). Fields are declared in code (`block.json`, PHP) and edited in the block editor. There is no build step and no field definitions in the database.
 
 It is a **temporary layer** over WordPress core, filling the gaps until core catches up. Re-evaluate it at each major WordPress version.
 
@@ -16,14 +16,14 @@ It is a **temporary layer** over WordPress core, filling the gaps until core cat
 - Several child block areas in one block (zones).
 - Options pages in the admin, with the same fields, and a value per language (Polylang built in, other plugins through two filters).
 - Term and user meta, on the classic term and profile screens.
-- Post meta panels in the editor document sidebar, with an optional CSS rule applied on front and in the editor canvas.
+- Post meta as core entity fields (Entity Fields API): cards in the native editor document sidebar, with the wp-field controls, and an optional CSS rule applied on front and in the editor canvas.
 - Custom controls from a theme or plugin, through one PHP filter and one JS filter.
 - Values are stored as WordPress stores them natively: block attributes in the post content, one `wp_postmeta` row per meta field.
 
 ## Requirements
 
 - PHP 8.1 or later
-- WordPress 7.0 or later
+- WordPress 7.2 or later (Entity Fields API, for post meta)
 
 ## Installation
 
@@ -71,7 +71,7 @@ As long as the attributes only use core keys (`type`, `default`, `enum`, `label`
 
 ### Vocabulary
 
-The vocabulary is modeled on **DataForm**, the form component core uses for the auto-generated block settings (still private in WordPress 7.1): DataForm keys keep their names and meaning, and wp-field renders them until DataForm is public. Keys prefixed with `vp` cover what DataForm does not provide (yet): searching a block.json for `vp` shows what still depends on wp-field.
+The vocabulary is modeled on **DataForm**, the form component core uses for the auto-generated block settings (still private in WordPress 7.2): DataForm keys keep their names and meaning, and wp-field renders them until DataForm is public. Keys prefixed with `vp` cover what DataForm does not provide (yet): searching a block.json for `vp` shows what still depends on wp-field.
 
 | Key | Origin | Description |
 |---|---|---|
@@ -203,7 +203,16 @@ add_action('init', function () {
 });
 ```
 
-Same vocabulary as block attributes, plus `panel` (panel title, default `Options`; `vpGroup` works too) and `css` (rule added on front for singular views of this post type, and in the editor canvas). Read the value with `get_post_meta($post_id, 'background', true)`.
+Same vocabulary as block attributes, plus `panel` (card title, default `Options`; `vpGroup` works too) and `css` (rule added on front for singular views of this post type, and in the editor canvas). Read the value with `get_post_meta($post_id, 'background', true)`.
+
+The fields are registered as core **entity fields** (`wp_register_entity_fields()`, WordPress 7.2), so the editor document sidebar, built with DataForm, shows them natively: one card per group, after the core fields. Core only takes plain data from PHP (`id`, `type`, `label`, `description`, `elements`, `isValid`); the JavaScript parts come from the `wp-field/meta` module (`assets/meta.js`), shared by all post types:
+
+- `getValue` / `setValue`: the value is the post meta of the same key;
+- `Edit`: the wp-field control of the field (any `Edit` / `vpEdit`, custom controls included);
+- `isVisible`: `vpShowIf`;
+- `render`: a short summary of the value.
+
+The entity field `type` is only used by core for default rendering, sorting and filters: wp-field maps it from the control (`email`, `url`, `color`, `date`…, else `integer`, `number`, `boolean`, `array` or `text`), and disables sorting and filtering.
 
 ## Term and user meta
 
@@ -344,6 +353,7 @@ wp-field fills gaps of core: check what core now provides, and drop what it cove
 - **`window.__unstableAutoRegisterBlocks`**: unstable API listing the native PHP blocks. If it changes, blocks lose their wp-field editing interface (stored values and front rendering do not depend on it). Test the "Démo des champs" block and the other native blocks in the editor.
 - **Block Fields** (core roadmap): media, link and rich text fields for PHP-only blocks. When available, migrate the matching `vpEdit` block by block (stored values stay the same).
 - **InnerBlocks for PHP-only blocks**: out of core scope so far. A native syntax would replace `supports.vpInnerBlocks`.
+- **Entity Fields API** (7.2): post meta already use it. Check whether core shows taxonomy fields (term screens) and root/site fields outside the site editor: `field::term_meta()` and options pages could then move to it too. Also check whether DataForm field types now cover some `vpEdit` controls (7.2: `media`).
 - **DataForm** (`@wordpress/dataviews`): the form component core uses for the auto-generated block settings, and the direction of the WordPress admin UI. It is private for now (core uses it through `unlock()`, which wp-field never does). Once public, render the fields with DataForm and port the controls as DataForm field types: the closest alignment with core UX.
 
 ## Limits

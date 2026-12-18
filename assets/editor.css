@@ -394,3 +394,16 @@
 .wp-field-language .components-button.is-link {
 	font-size: 12px;
 }
+
+/* meta fields: color summary in the document sidebar rows */
+.wp-field-meta-color {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.wp-field-meta-color > span {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+}
